@@ -1,72 +1,43 @@
-# MCP AutoCAD para Claude Code
+# MCP AutoCAD 2027 para Claude Code
 
-Servidor MCP que permite a Claude dibujar y editar en AutoCAD a través de la API COM de Windows.
+Servidor MCP que deja a Claude dibujar y editar en AutoCAD 2027 a través de la API COM de AutoCAD (Windows).
 
-## Requisitos
+## Instalación rápida (recomendada)
 
-- Windows 10/11
-- AutoCAD (cualquier versión reciente)
-- Python 3.11 o superior → [python.org](https://www.python.org/downloads/) — marcar **"Add python.exe to PATH"**
+Requiere Python 3.10+ (python.org o Anaconda) y AutoCAD instalado. En PowerShell, dentro de esta carpeta:
 
-## Instalación
-
-1. Clona este repositorio o descarga la carpeta `autocad/`:
-   ```powershell
-   git clone https://github.com/Jooelo96/mis-mcps.git
-   cd mis-mcps\autocad
-   ```
-
-2. Instala las dependencias:
-   ```powershell
-   py -m pip install -r requirements.txt
-   ```
-
-3. Registra el servidor en Claude Code (ajusta la ruta a donde clonaste el repo):
-   ```powershell
-   claude mcp add --transport stdio autocad -- py "C:\ruta\donde\clonaste\mis-mcps\autocad\server.py"
-   ```
-
-4. Abre AutoCAD y luego Claude Code. Verifica con `/mcp` que `autocad` aparece conectado.
-
-## Configuración alternativa (claude_desktop_config.json)
-
-```json
-{
-  "mcpServers": {
-    "autocad": {
-      "command": "py",
-      "args": ["C:\\ruta\\donde\\clonaste\\mis-mcps\\autocad\\server.py"]
-    }
-  }
-}
-```
-
-## Variable de entorno opcional
-
-Si tu AutoCAD no responde al ProgID por defecto, define:
 ```powershell
-$env:ACAD_PROGID = "AutoCAD.Application.27"
+.\install.ps1
 ```
-Cambia `27` por el número de tu versión.
+
+El script crea un entorno virtual, instala las dependencias, detecta el ProgID de tu AutoCAD y registra el servidor en Claude Code (alcance usuario) y Claude Desktop. Después cierra Claude Desktop por completo, abre una sesión nueva y comprueba con `claude mcp list` (o `/mcp`) que `autocad` aparece conectado.
+
+Opciones: `-InstallDir "C:\ruta"` y `-Python "C:\ruta\python.exe"`.
+`claude_desktop_config.example.json` muestra la configuración manual equivalente.
+
+### Notas
+
+- AutoCAD 2027 registra el ProgID `AutoCAD.Application.26`; el servidor lo prueba solo (o el que definas en `ACAD_PROGID`).
+- El servidor genera los wrappers tipados de la type library de AutoCAD y reintenta si AutoCAD está ocupado.
+- Si AutoCAD muestra un diálogo (p. ej. la encuesta de perfil de Autodesk), ciérralo: bloquea las llamadas COM.
 
 ## Herramientas disponibles
 
 | Herramienta | Qué hace |
 |---|---|
 | `acad_status` | Versión de AutoCAD y dibujos abiertos |
-| `acad_run_command` | Ejecuta cualquier comando nativo de AutoCAD |
+| `acad_run_command` | Ejecuta cualquier comando de AutoCAD (`_CIRCLE`, `_HATCH`, `_PURGE`...) |
 | `new_drawing` / `save_drawing` | Crea o guarda dibujos (.dwg) |
-| `zoom_extents` | Ajusta la vista al contenido del dibujo |
-| `create_layer` / `set_active_layer` / `list_layers` | Gestión de capas |
-| `draw_line` / `draw_circle` / `draw_arc` | Geometría básica |
-| `draw_rectangle` / `draw_polyline` | Polilíneas y rectángulos |
-| `draw_text` / `draw_dimension` | Textos y cotas |
-| `list_entities` / `erase_entity` / `move_entity` | Consulta y edición por handle |
+| `zoom_extents` | Ajusta la vista al dibujo |
+| `create_layer` / `set_active_layer` / `list_layers` | Gestiona capas |
+| `draw_line`, `draw_circle`, `draw_arc`, `draw_rectangle`, `draw_polyline` | Geometría básica |
+| `draw_text`, `draw_dimension` | Textos y cotas |
+| `list_entities`, `erase_entity`, `move_entity` | Consulta y edición por handle |
 
 Todas las coordenadas van en las unidades del dibujo activo.
 
-## Limitaciones
+## Limitaciones conocidas
 
-- Solo funciona en **Windows** (usa la API COM de AutoCAD).
-- AutoCAD debe estar abierto y sin cuadros de diálogo modales activos.
-- `acad_run_command` envía el comando sin esperar respuesta; para verificar cambios usa `list_entities` después.
+- AutoCAD debe estar libre: si tiene un cuadro de diálogo modal abierto, las llamadas COM se bloquean.
+- `acad_run_command` envía el comando y no espera a que termine; para comandos largos, consulta después con `list_entities`.
+- Solo Windows: la API COM de AutoCAD no existe en Linux ni macOS.

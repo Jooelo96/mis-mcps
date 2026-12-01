@@ -6,8 +6,8 @@ conecta a la instancia de AutoCAD que esté abierta; si no hay ninguna,
 la inicia.
 
 Variable de entorno opcional:
-  ACAD_PROGID  ProgID COM a usar (por defecto "AutoCAD.Application").
-               Ejemplo para forzar la versión: "AutoCAD.Application.27"
+  ACAD_PROGID  ProgID COM a probar primero. Si no se define, se prueban
+               "AutoCAD.Application.26" (AutoCAD 2027) y "AutoCAD.Application".
 """
 import os
 
@@ -17,7 +17,12 @@ from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("autocad")
 
-PROGID = os.environ.get("ACAD_PROGID", "AutoCAD.Application")
+# ProgIDs a probar, en orden. AutoCAD 2027 registra "AutoCAD.Application.26".
+_env_progid = os.environ.get("ACAD_PROGID")
+PROGIDS = ([_env_progid] if _env_progid else []) + [
+    "AutoCAD.Application.26",
+    "AutoCAD.Application",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -26,20 +31,46 @@ PROGID = os.environ.get("ACAD_PROGID", "AutoCAD.Application")
 def _app():
     """Devuelve la instancia de AutoCAD en ejecución (o la inicia)."""
     pythoncom.CoInitialize()
+    # Wrappers tipados de la type library de AutoCAD 2027 (evita errores de late-binding)
     try:
-        app = win32com.client.GetActiveObject(PROGID)
-    except pythoncom.com_error:
-        app = win32com.client.Dispatch(PROGID)
-        app.Visible = True
-    return app
+        win32com.client.gencache.EnsureModule(
+            "{663FB55B-4586-4E88-8269-6A58EC06CB39}", 0, 1, 0)
+    except Exception:
+        pass
+    # 1) Instancia ya abierta
+    for progid in PROGIDS:
+        try:
+            return win32com.client.GetActiveObject(progid)
+        except pythoncom.com_error:
+            continue
+    # 2) Iniciar AutoCAD
+    last_err = None
+    for progid in PROGIDS:
+        try:
+            app = win32com.client.Dispatch(progid)
+            app.Visible = True
+            return app
+        except pythoncom.com_error as e:
+            last_err = e
+    raise RuntimeError(f"No se pudo conectar con AutoCAD (ProgIDs probados: {PROGIDS}): {last_err}")
 
 
 def _doc():
-    """Devuelve el dibujo activo. Crea uno nuevo si no hay ninguno abierto."""
+    """Devuelve el dibujo activo. Crea uno nuevo si no hay ninguno abierto.
+    Reintenta si AutoCAD está ocupado (RPC_E_CALL_REJECTED) o arrancando."""
+    import time
     app = _app()
-    if app.Documents.Count == 0:
-        app.Documents.Add()
-    return app.ActiveDocument
+    last = None
+    for _ in range(20):
+        try:
+            if app.Documents.Count == 0:
+                app.Documents.Add()
+            return app.ActiveDocument
+        except pythoncom.com_error as e:
+            last = e
+            time.sleep(1.5)
+    raise RuntimeError(
+        "AutoCAD no responde (¿hay un cuadro de diálogo abierto?): %s" % last)
 
 
 def _space(doc):
@@ -74,6 +105,7 @@ def _info(entity):
 @mcp.tool()
 def acad_status() -> dict:
     """Devuelve la versión de AutoCAD, el dibujo activo y los dibujos abiertos."""
+    _doc()  # espera a que AutoCAD esté listo
     app = _app()
     docs = [app.Documents.Item(i).Name for i in range(app.Documents.Count)]
     return {

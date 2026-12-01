@@ -1,0 +1,13 @@
+﻿{
+  "mcpServers": {
+    "autocad": {
+      "command": "C:\\Users\\<USUARIO>\\Documents\\autocad-mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\Users\\<USUARIO>\\Documents\\autocad-mcp\\server.py"
+      ],
+      "env": {
+        "ACAD_PROGID": "AutoCAD.Application.26"
+      }
+    }
+  }
+}
